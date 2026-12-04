@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const Database = require('better-sqlite3');
 
 if (!process.env.ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD manquant'); process.exit(1); }
@@ -32,33 +33,89 @@ db.exec(`
 `);
 console.log('Base de données : ' + path.join(dataDir, 'deco.db'));
 
-const insertProjet = db.prepare('INSERT INTO projets (data) VALUES (?)');
+// Colonnes ajoutées après coup (lien de modification, date de modification, verrou)
+const colonnes = db.prepare('PRAGMA table_info(projets)').all().map(c => c.name);
+if (!colonnes.includes('token')) db.exec('ALTER TABLE projets ADD COLUMN token TEXT');
+if (!colonnes.includes('modifie_le')) db.exec('ALTER TABLE projets ADD COLUMN modifie_le TEXT');
+if (!colonnes.includes('verrouille')) db.exec('ALTER TABLE projets ADD COLUMN verrouille INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS projets_token ON projets(token)');
+const nouveauToken = () => crypto.randomBytes(18).toString('base64url');
+for (const { id } of db.prepare('SELECT id FROM projets WHERE token IS NULL').all()) {
+  db.prepare('UPDATE projets SET token=? WHERE id=?').run(nouveauToken(), id);
+}
+
 const insertPhoto = db.prepare('INSERT INTO photos (projet_id, categorie, mime, contenu) VALUES (?,?,?,?)');
-const enregistrer = db.transaction((data, photos) => {
-  const id = insertProjet.run(JSON.stringify(data)).lastInsertRowid;
+function ajouterPhotos(id, photos) {
   for (const p of photos) {
     const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(p.src || '');
     if (!m) continue;
     insertPhoto.run(id, p.categorie === 'inspi' ? 'inspi' : 'piece', m[1], Buffer.from(m[2], 'base64'));
   }
-  return Number(id);
+}
+const enregistrer = db.transaction((data, photos) => {
+  const token = nouveauToken();
+  const id = db.prepare('INSERT INTO projets (data, token) VALUES (?, ?)').run(JSON.stringify(data), token).lastInsertRowid;
+  ajouterPhotos(id, photos);
+  return token;
+});
+// photos : celles déjà enregistrées ({id}) sont gardées, les autres supprimées ; les nouvelles ({src}) sont ajoutées
+const modifier = db.transaction((projetId, data, photos) => {
+  db.prepare("UPDATE projets SET data=?, modifie_le=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?").run(JSON.stringify(data), projetId);
+  const garder = new Set(photos.filter(p => p.id).map(p => Number(p.id)));
+  for (const { id } of db.prepare('SELECT id FROM photos WHERE projet_id=?').all(projetId)) {
+    if (!garder.has(id)) db.prepare('DELETE FROM photos WHERE id=?').run(id);
+  }
+  ajouterPhotos(projetId, photos.filter(p => !p.id));
 });
 
 const app = express();
+app.set('trust proxy', true); // Railway : liens en https
 app.use(express.json({ limit: '60mb' }));
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- Public ----------
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'formulaire.html')));
+app.get('/projet/:token', (req, res) => res.sendFile(path.join(__dirname, 'public', 'formulaire.html')));
 app.get('/zoom.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'zoom.js')));
 
 app.post('/api/projets', (req, res) => {
   const { data, photos } = req.body || {};
   if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Données manquantes' });
   try {
-    const id = enregistrer(data, Array.isArray(photos) ? photos : []);
-    res.json({ ok: true, id });
+    const token = enregistrer(data, Array.isArray(photos) ? photos : []);
+    res.json({ ok: true, token });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Erreur lors de l'enregistrement" });
+  }
+});
+
+const parToken = t => db.prepare('SELECT * FROM projets WHERE token=?').get(String(t));
+
+app.get('/api/projets/:token', (req, res) => {
+  const p = parToken(req.params.token);
+  if (!p) return res.status(404).json({ error: 'Projet introuvable' });
+  const photos = db.prepare('SELECT id, categorie FROM photos WHERE projet_id=? ORDER BY id').all(p.id);
+  res.json({ data: JSON.parse(p.data), photos, verrouille: !!p.verrouille });
+});
+
+app.get('/api/projets/:token/photo/:id', (req, res) => {
+  const p = parToken(req.params.token);
+  const ph = p && db.prepare('SELECT mime, contenu FROM photos WHERE id=? AND projet_id=?').get(parseInt(req.params.id, 10), p.id);
+  if (!ph) return res.status(404).end();
+  res.type(ph.mime).set('Cache-Control', 'private, max-age=86400').send(ph.contenu);
+});
+
+app.put('/api/projets/:token', (req, res) => {
+  const p = parToken(req.params.token);
+  if (!p) return res.status(404).json({ error: 'Projet introuvable' });
+  if (p.verrouille) return res.status(403).json({ error: 'Ce projet ne peut plus être modifié' });
+  const { data, photos } = req.body || {};
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Données manquantes' });
+  try {
+    modifier(p.id, data, Array.isArray(photos) ? photos : []);
+    res.json({ ok: true, token: p.token });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Erreur lors de l'enregistrement" });
@@ -91,15 +148,17 @@ dt{font-weight:600;font-size:14px;margin-top:10px} dd{margin:0;white-space:pre-w
 .card a.lien{flex:1;text-decoration:none;color:inherit}
 .del{border:1px solid #d9b3a3;background:#fff;color:#a33;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .del:hover{background:#a33;color:#fff}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.btn{border:1px solid #e6ddd2;background:#fff;color:#2b2622;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .copy{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:14px}
 </style></head><body><div class="wrap">${body}</div><script src="/zoom.js"></script></body></html>`;
 
 app.get('/admin', auth, (req, res) => {
-  const rows = db.prepare('SELECT id, cree_le, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
+  const rows = db.prepare('SELECT id, cree_le, modifie_le, verrouille, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
   const lien = `${req.protocol}://${req.get('host')}/`;
   const list = rows.map(r => `<div class="card"><a class="lien" href="/admin/projet/${r.id}">
     <strong>${esc(titreProjet(r.data))}</strong><br>
-    <small>${esc(client(r.data))}${r.data.piece ? ' — ' + esc(r.data.piece) : ''} · ${date(r.cree_le)}</small></a>
+    <small>${esc(client(r.data))}${r.data.piece ? ' — ' + esc(r.data.piece) : ''} · ${date(r.cree_le)}${r.modifie_le ? ' · modifié le ' + date(r.modifie_le) : ''}${r.verrouille ? ' · 🔒 verrouillé' : ''}</small></a>
     ${boutonSupprimer(r.id, r.data)}</div>`).join('');
   res.send(page('Projets', `<h1>Projets reçus (${rows.length})</h1>
     <div class="copy">Lien à envoyer : <a href="${esc(lien)}">${esc(lien)}</a></div>
@@ -112,6 +171,12 @@ const date = s => new Date(s).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich
 const boutonSupprimer = (id, d) => `<form method="post" action="/admin/projet/${id}/supprimer"
   onsubmit="return confirm(${esc(JSON.stringify('Supprimer définitivement le projet « ' + titreProjet(d) + ' » et ses photos ?'))})">
   <button class="del">Supprimer</button></form>`;
+
+app.post('/admin/projet/:id/verrou', auth, (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  db.prepare('UPDATE projets SET verrouille = 1 - verrouille WHERE id=?').run(id);
+  res.redirect('/admin/projet/' + id);
+});
 
 app.post('/admin/projet/:id/supprimer', auth, (req, res) => {
   db.prepare('DELETE FROM projets WHERE id=?').run(parseInt(req.params.id, 10));
@@ -144,7 +209,11 @@ app.get('/admin/projet/:id', auth, (req, res) => {
   }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
   res.send(page('Projet', `<p><a href="/admin">← Tous les projets</a></p>
     <h1>${esc(titreProjet(d))}</h1>
-    <p><small>${esc(client(d))} · reçu le ${date(rows[0].cree_le)}</small></p>${sections}
+    <p><small>${esc(client(d))} · reçu le ${date(rows[0].cree_le)}${rows[0].modifie_le ? ' · modifié le ' + date(rows[0].modifie_le) : ''}</small></p>
+    <div class="actions">
+      <button class="btn" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(req.protocol + '://' + req.get('host') + '/projet/' + rows[0].token))}).then(() => this.textContent = 'Lien copié ✓')">Copier le lien de modification</button>
+      <form method="post" action="/admin/projet/${id}/verrou"><button class="btn">${rows[0].verrouille ? '🔒 Modifications bloquées — débloquer' : 'Bloquer les modifications du client'}</button></form>
+    </div>${sections}
     ${boutonSupprimer(id, d)}`));
 });
 

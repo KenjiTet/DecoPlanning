@@ -28,7 +28,7 @@
   .save:disabled{opacity:.6;cursor:wait}
   .msg{text-align:center;margin-top:12px}
   .err{color:#a33}
-  .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center}
+  .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -109,6 +109,14 @@
 </div>
 
 <script>
+// Lien de modification : /projet/<code>
+const token = (location.pathname.match(/^\/projet\/([\w-]+)/) || [])[1];
+const form = document.getElementById('form');
+const msg = document.getElementById('msg');
+const btn = document.getElementById('save');
+const btnTexte = token ? 'Enregistrer les modifications' : 'Envoyer mon projet';
+btn.textContent = btnTexte;
+
 // Réduit une photo (max 1600 px, JPEG) avant l'envoi
 function toEmbedded(file){
   return new Promise(resolve => {
@@ -126,25 +134,60 @@ function toEmbedded(file){
   });
 }
 
+// id : photo déjà enregistrée (formulaire rouvert)
+function addPhoto(box, src, id){
+  const fig = document.createElement('figure');
+  const img = document.createElement('img'); img.src = src;
+  if (id) img.dataset.id = id;
+  const del = document.createElement('button'); del.textContent = 'Retirer'; del.type = 'button';
+  del.onclick = () => fig.remove();
+  fig.append(img, del); box.append(fig);
+}
+
 document.querySelectorAll('input[type=file]').forEach(input => {
   input.addEventListener('change', async () => {
     const box = document.getElementById(input.dataset.target);
     for (const f of input.files) {
       const src = await toEmbedded(f);
-      if (!src) continue;
-      const fig = document.createElement('figure');
-      const img = document.createElement('img'); img.src = src;
-      const del = document.createElement('button'); del.textContent = 'Retirer'; del.type = 'button';
-      del.onclick = () => fig.remove();
-      fig.append(img, del); box.append(fig);
+      if (src) addPhoto(box, src);
     }
     input.value = '';
   });
 });
 
-const form = document.getElementById('form');
-const msg = document.getElementById('msg');
-const btn = document.getElementById('save');
+function lienHtml(lien){
+  return '<p>Pour modifier votre projet plus tard, gardez ce lien :</p>'
+    + '<p><a href="' + lien + '">' + lien + '</a></p>'
+    + '<button class="save" type="button" onclick="navigator.clipboard.writeText(\'' + lien + '\').then(() => this.textContent = \'Lien copié ✓\')">Copier le lien</button>';
+}
+
+// Formulaire rouvert : on remet les réponses et les photos
+async function charger(){
+  try {
+    const r = await fetch('/api/projets/' + token);
+    if (!r.ok) throw new Error(r.status);
+    const { data, photos, verrouille } = await r.json();
+    for (const el of form.elements) {
+      if (!el.name || el.type === 'file') continue;
+      const v = data[el.name];
+      if (el.type === 'checkbox') el.checked = Array.isArray(v) && v.includes(el.value);
+      else if (el.type === 'radio') el.checked = v === el.value;
+      else if (v !== undefined) el.value = v;
+    }
+    for (const p of photos) {
+      addPhoto(document.querySelector('.photos[data-cat="' + p.categorie + '"]'), '/api/projets/' + token + '/photo/' + p.id, p.id);
+    }
+    document.querySelector('.intro').textContent = 'Vous pouvez modifier votre projet puis enregistrer vos changements.';
+    if (verrouille) {
+      form.querySelectorAll('input, textarea, button').forEach(el => el.disabled = true);
+      document.querySelectorAll('.add').forEach(el => el.style.display = 'none');
+      document.querySelector('.intro').textContent = 'Ce projet est en cours de traitement et ne peut plus être modifié. Contactez-moi si vous souhaitez changer quelque chose.';
+    }
+  } catch {
+    document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Projet introuvable</h1><p>Ce lien ne correspond à aucun projet. Vérifiez le lien reçu.</p></div>';
+  }
+}
+if (token) charger();
 
 form.addEventListener('submit', async e => {
   e.preventDefault();
@@ -154,24 +197,28 @@ form.addEventListener('submit', async e => {
     if (v instanceof File) continue;
     if (k === 'type') (data.type ||= []).push(v); else data[k] = v;
   }
-  const photos = [...document.querySelectorAll('.photos img')].map(img => ({
-    categorie: img.closest('.photos').dataset.cat, src: img.src
-  }));
+  const photos = [...document.querySelectorAll('.photos img')].map(img => {
+    const categorie = img.closest('.photos').dataset.cat;
+    return img.dataset.id ? { categorie, id: Number(img.dataset.id) } : { categorie, src: img.src };
+  });
 
   btn.disabled = true; btn.textContent = 'Envoi en cours…'; msg.textContent = ''; msg.className = 'msg';
   try {
-    const r = await fetch('/api/projets', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
+    const r = await fetch(token ? '/api/projets/' + token : '/api/projets', {
+      method: token ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({data, photos})
     });
-    if (!r.ok) throw new Error();
-    document.querySelector('.wrap').innerHTML =
-      '<div class="done"><h1>Merci !</h1><p>Votre projet a bien été envoyé. Je reviens vers vous très vite.</p></div>';
+    const rep = await r.json().catch(() => ({}));
+    if (!r.ok) throw { serveur: rep.error };
+    const lien = location.origin + '/projet/' + rep.token;
+    document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Merci !</h1><p>'
+      + (token ? 'Vos modifications ont bien été enregistrées.' : 'Votre projet a bien été envoyé. Je reviens vers vous très vite.')
+      + '</p>' + lienHtml(lien) + '</div>';
     window.scrollTo(0, 0);
-  } catch {
-    btn.disabled = false; btn.textContent = 'Envoyer mon projet';
+  } catch (err) {
+    btn.disabled = false; btn.textContent = btnTexte;
     msg.className = 'msg err';
-    msg.textContent = "L'envoi n'a pas fonctionné. Vérifiez votre connexion et réessayez — vos réponses sont toujours là.";
+    msg.textContent = (err && err.serveur) || "L'envoi n'a pas fonctionné. Vérifiez votre connexion et réessayez — vos réponses sont toujours là.";
   }
 });
 </script>
