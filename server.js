@@ -51,6 +51,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ---------- Public ----------
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'formulaire.html')));
+app.get('/zoom.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'zoom.js')));
 
 app.post('/api/projets', (req, res) => {
   const { data, photos } = req.body || {};
@@ -81,27 +82,44 @@ body{margin:0;background:#f6f1ea;color:#2b2622;font-family:system-ui,-apple-syst
 .wrap{max-width:800px;margin:0 auto;padding:24px 16px 48px}
 h1{font-family:Georgia,serif;font-weight:normal}
 a{color:#b5653f}
-.card{display:block;background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:14px 18px;margin-bottom:10px;text-decoration:none;color:inherit}
+.card{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:14px 18px;margin-bottom:10px;text-decoration:none;color:inherit}
 .card small{color:#7a6f66}
 section{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:18px;margin-bottom:14px}
 dt{font-weight:600;font-size:14px;margin-top:10px} dd{margin:0;white-space:pre-wrap}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .photos img{width:100%;border-radius:8px}
+.card a.lien{flex:1;text-decoration:none;color:inherit}
+.del{border:1px solid #d9b3a3;background:#fff;color:#a33;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.del:hover{background:#a33;color:#fff}
 .copy{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:14px}
-</style></head><body><div class="wrap">${body}</div></body></html>`;
+</style></head><body><div class="wrap">${body}</div><script src="/zoom.js"></script></body></html>`;
 
 app.get('/admin', auth, (req, res) => {
   const rows = db.prepare('SELECT id, cree_le, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
   const lien = `${req.protocol}://${req.get('host')}/`;
-  const list = rows.map(r => `<a class="card" href="/admin/projet/${r.id}">
-    <strong>${esc([r.data.prenom, r.data.nom].filter(Boolean).join(' ') || 'Sans nom')}</strong> — ${esc(r.data.piece || '')}<br>
-    <small>${new Date(r.cree_le).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' })}</small></a>`).join('');
+  const list = rows.map(r => `<div class="card"><a class="lien" href="/admin/projet/${r.id}">
+    <strong>${esc(titreProjet(r.data))}</strong><br>
+    <small>${esc(client(r.data))}${r.data.piece ? ' — ' + esc(r.data.piece) : ''} · ${date(r.cree_le)}</small></a>
+    ${boutonSupprimer(r.id, r.data)}</div>`).join('');
   res.send(page('Projets', `<h1>Projets reçus (${rows.length})</h1>
     <div class="copy">Lien à envoyer : <a href="${esc(lien)}">${esc(lien)}</a></div>
     ${list || '<p>Aucun projet pour le moment.</p>'}`));
 });
 
+const client = d => [d.prenom, d.nom].filter(Boolean).join(' ') || 'Sans nom';
+const titreProjet = d => d.projet || client(d);
+const date = s => new Date(s).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' });
+const boutonSupprimer = (id, d) => `<form method="post" action="/admin/projet/${id}/supprimer"
+  onsubmit="return confirm(${esc(JSON.stringify('Supprimer définitivement le projet « ' + titreProjet(d) + ' » et ses photos ?'))})">
+  <button class="del">Supprimer</button></form>`;
+
+app.post('/admin/projet/:id/supprimer', auth, (req, res) => {
+  db.prepare('DELETE FROM projets WHERE id=?').run(parseInt(req.params.id, 10));
+  res.redirect('/admin');
+});
+
 const LABELS = [
+  ['Projet', [['projet', 'Nom du projet']]],
   ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
   ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?']]],
   ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['commentaires', 'Ce qui ne va pas / manque / fonctionne'],
@@ -118,15 +136,16 @@ app.get('/admin/projet/:id', auth, (req, res) => {
   const ph = db.prepare('SELECT id, categorie FROM photos WHERE projet_id=? ORDER BY id').all(id);
   const gal = cat => {
     const l = ph.filter(p => p.categorie === cat);
-    return l.length ? `<div class="photos">${l.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" loading="lazy"></a>`).join('')}</div>` : '<p><small>Aucune photo</small></p>';
+    return l.length ? `<div class="photos">${l.map(p => `<img src="/admin/photo/${p.id}" loading="lazy">`).join('')}</div>` : '<p><small>Aucune photo</small></p>';
   };
   const sections = LABELS.map(([titre, champs]) => `<section><h2>${titre}</h2><dl>${champs.map(([k, l]) => {
     const v = Array.isArray(d[k]) ? d[k].join(', ') : d[k];
     return `<dt>${l}</dt><dd>${esc(v) || '—'}</dd>`;
   }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
   res.send(page('Projet', `<p><a href="/admin">← Tous les projets</a></p>
-    <h1>${esc([d.prenom, d.nom].filter(Boolean).join(' ') || 'Sans nom')}</h1>
-    <p><small>Reçu le ${new Date(rows[0].cree_le).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' })}</small></p>${sections}`));
+    <h1>${esc(titreProjet(d))}</h1>
+    <p><small>${esc(client(d))} · reçu le ${date(rows[0].cree_le)}</small></p>${sections}
+    ${boutonSupprimer(id, d)}`));
 });
 
 app.get('/admin/photo/:id', auth, (req, res) => {
