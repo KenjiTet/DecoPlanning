@@ -37,6 +37,7 @@ console.log('Base de données : ' + path.join(dataDir, 'deco.db'));
 const colonnes = db.prepare('PRAGMA table_info(projets)').all().map(c => c.name);
 if (!colonnes.includes('token')) db.exec('ALTER TABLE projets ADD COLUMN token TEXT');
 if (!colonnes.includes('modifie_le')) db.exec('ALTER TABLE projets ADD COLUMN modifie_le TEXT');
+if (!colonnes.includes('rempli')) db.exec('ALTER TABLE projets ADD COLUMN rempli INTEGER NOT NULL DEFAULT 1');
 if (!colonnes.includes('verrouille')) db.exec('ALTER TABLE projets ADD COLUMN verrouille INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS projets_token ON projets(token)');
 const nouveauToken = () => crypto.randomBytes(18).toString('base64url');
@@ -60,7 +61,7 @@ const enregistrer = db.transaction((data, photos) => {
 });
 // photos : celles déjà enregistrées ({id}) sont gardées, les autres supprimées ; les nouvelles ({src}) sont ajoutées
 const modifier = db.transaction((projetId, data, photos) => {
-  db.prepare("UPDATE projets SET data=?, modifie_le=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?").run(JSON.stringify(data), projetId);
+  db.prepare("UPDATE projets SET data=?, rempli=1, modifie_le=CASE WHEN rempli=1 THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') END WHERE id=?").run(JSON.stringify(data), projetId);
   const garder = new Set(photos.filter(p => p.id).map(p => Number(p.id)));
   for (const { id } of db.prepare('SELECT id FROM photos WHERE projet_id=?').all(projetId)) {
     if (!garder.has(id)) db.prepare('DELETE FROM photos WHERE id=?').run(id);
@@ -71,6 +72,7 @@ const modifier = db.transaction((projetId, data, photos) => {
 const app = express();
 app.set('trust proxy', true); // Railway : liens en https
 app.use(express.json({ limit: '60mb' }));
+app.use(express.urlencoded({ extended: false }));
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -97,7 +99,7 @@ app.get('/api/projets/:token', (req, res) => {
   const p = parToken(req.params.token);
   if (!p) return res.status(404).json({ error: 'Projet introuvable' });
   const photos = db.prepare('SELECT id, categorie FROM photos WHERE projet_id=? ORDER BY id').all(p.id);
-  res.json({ data: JSON.parse(p.data), photos, verrouille: !!p.verrouille });
+  res.json({ data: JSON.parse(p.data), photos, verrouille: !!p.verrouille, rempli: !!p.rempli });
 });
 
 app.get('/api/projets/:token/photo/:id', (req, res) => {
@@ -150,18 +152,24 @@ dt{font-weight:600;font-size:14px;margin-top:10px} dd{margin:0;white-space:pre-w
 .del:hover{background:#a33;color:#fff}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .btn{border:1px solid #e6ddd2;background:#fff;color:#2b2622;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.nouveau input{font:inherit;padding:6px 10px;border:1px solid #e6ddd2;border-radius:8px;width:260px;max-width:60%;margin-top:8px}
+.attente{background:#fdf3e1;border:1px solid #edd9b0;border-radius:12px;padding:12px 16px;margin:16px 0;overflow-wrap:anywhere}
 .copy{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:14px}
 </style></head><body><div class="wrap">${body}</div><script src="/zoom.js"></script></body></html>`;
 
 app.get('/admin', auth, (req, res) => {
-  const rows = db.prepare('SELECT id, cree_le, modifie_le, verrouille, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
+  const rows = db.prepare('SELECT id, cree_le, modifie_le, verrouille, rempli, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
   const lien = `${req.protocol}://${req.get('host')}/`;
   const list = rows.map(r => `<div class="card"><a class="lien" href="/admin/projet/${r.id}">
     <strong>${esc(titreProjet(r.data))}</strong><br>
-    <small>${esc(client(r.data))}${r.data.piece ? ' — ' + esc(r.data.piece) : ''} · ${date(r.cree_le)}${r.modifie_le ? ' · modifié le ' + date(r.modifie_le) : ''}${r.verrouille ? ' · 🔒 verrouillé' : ''}</small></a>
+    <small>${r.rempli ? esc(client(r.data)) + (r.data.piece ? ' — ' + esc(r.data.piece) : '') : '⏳ En attente du client'} · ${date(r.cree_le)}${r.modifie_le ? ' · modifié le ' + date(r.modifie_le) : ''}${r.verrouille ? ' · 🔒 verrouillé' : ''}</small></a>
     ${boutonSupprimer(r.id, r.data)}</div>`).join('');
-  res.send(page('Projets', `<h1>Projets reçus (${rows.length})</h1>
-    <div class="copy">Lien à envoyer : <a href="${esc(lien)}">${esc(lien)}</a></div>
+  res.send(page('Projets', `<h1>Projets (${rows.length})</h1>
+    <form class="copy nouveau" method="post" action="/admin/projets/nouveau">
+      <strong>Nouveau projet</strong> — crée un lien personnel à envoyer au client<br>
+      <input name="nom" required placeholder="Ex. Salon – Mme Dupont"> <button class="btn">Créer</button>
+    </form>
+    <div class="copy">Lien général (le client crée lui-même son projet) : <a href="${esc(lien)}">${esc(lien)}</a></div>
     ${list || '<p>Aucun projet pour le moment.</p>'}`));
 });
 
@@ -171,6 +179,13 @@ const date = s => new Date(s).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich
 const boutonSupprimer = (id, d) => `<form method="post" action="/admin/projet/${id}/supprimer"
   onsubmit="return confirm(${esc(JSON.stringify('Supprimer définitivement le projet « ' + titreProjet(d) + ' » et ses photos ?'))})">
   <button class="del">Supprimer</button></form>`;
+
+app.post('/admin/projets/nouveau', auth, (req, res) => {
+  const nom = String(req.body.nom || '').trim().slice(0, 200);
+  if (!nom) return res.redirect('/admin');
+  const id = db.prepare('INSERT INTO projets (data, token, rempli) VALUES (?, ?, 0)').run(JSON.stringify({ projet: nom }), nouveauToken()).lastInsertRowid;
+  res.redirect('/admin/projet/' + id);
+});
 
 app.post('/admin/projet/:id/verrou', auth, (req, res) => {
   const id = parseInt(req.params.id, 10);
@@ -207,11 +222,14 @@ app.get('/admin/projet/:id', auth, (req, res) => {
     const v = Array.isArray(d[k]) ? d[k].join(', ') : d[k];
     return `<dt>${l}</dt><dd>${esc(v) || '—'}</dd>`;
   }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
+  const lienClient = req.protocol + '://' + req.get('host') + '/projet/' + rows[0].token;
   res.send(page('Projet', `<p><a href="/admin">← Tous les projets</a></p>
     <h1>${esc(titreProjet(d))}</h1>
-    <p><small>${esc(client(d))} · reçu le ${date(rows[0].cree_le)}${rows[0].modifie_le ? ' · modifié le ' + date(rows[0].modifie_le) : ''}</small></p>
+    ${rows[0].rempli
+      ? `<p><small>${esc(client(d))} · reçu le ${date(rows[0].cree_le)}${rows[0].modifie_le ? ' · modifié le ' + date(rows[0].modifie_le) : ''}</small></p>`
+      : `<div class="attente">⏳ <strong>En attente du client.</strong> Envoyez-lui ce lien sur WhatsApp :<br><a href="${esc(lienClient)}">${esc(lienClient)}</a></div>`}
     <div class="actions">
-      <button class="btn" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(req.protocol + '://' + req.get('host') + '/projet/' + rows[0].token))}).then(() => this.textContent = 'Lien copié ✓')">Copier le lien de modification</button>
+      <button class="btn" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(lienClient))}).then(() => this.textContent = 'Lien copié ✓')">Copier le lien du client</button>
       <form method="post" action="/admin/projet/${id}/verrou"><button class="btn">${rows[0].verrouille ? '🔒 Modifications bloquées — débloquer' : 'Bloquer les modifications du client'}</button></form>
     </div>${sections}
     ${boutonSupprimer(id, d)}`));

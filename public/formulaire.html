@@ -28,6 +28,8 @@
   .save:disabled{opacity:.6;cursor:wait}
   .msg{text-align:center;margin-top:12px}
   .err{color:#a33}
+  .deja{background:#fff;border:1px solid #e6ddd2;border-radius:14px;padding:14px 18px;margin-bottom:16px}
+  .deja a{color:#b5653f;font-weight:600}
   .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center;overflow-wrap:anywhere}
 </style>
 </head>
@@ -114,8 +116,30 @@ const token = (location.pathname.match(/^\/projet\/([\w-]+)/) || [])[1];
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
 const btn = document.getElementById('save');
-const btnTexte = token ? 'Enregistrer les modifications' : 'Envoyer mon projet';
-btn.textContent = btnTexte;
+let rempli = !!token; // false : projet créé par la décoratrice, pas encore rempli
+let btnTexte = '';
+const majBouton = () => { btnTexte = rempli ? 'Enregistrer les modifications' : 'Envoyer mon projet'; btn.textContent = btnTexte; };
+majBouton();
+
+// Lien général : si ce téléphone a déjà envoyé un projet, on propose de le rouvrir
+if (!token) {
+  const deja = JSON.parse(localStorage.getItem('mesProjets') || '[]');
+  if (deja.length) {
+    const b = document.createElement('div'); b.className = 'deja';
+    b.innerHTML = '<strong>Vous avez déjà un projet.</strong><br>';
+    deja.forEach(p => {
+      const a = document.createElement('a'); a.href = '/projet/' + p.token; a.textContent = 'Ouvrir « ' + (p.nom || 'mon projet') + ' »';
+      b.append(a, document.createElement('br'));
+    });
+    b.append('Ou remplissez le formulaire ci-dessous pour en créer un nouveau.');
+    document.querySelector('.intro').after(b);
+  }
+}
+function memoriser(t, nom){
+  const l = JSON.parse(localStorage.getItem('mesProjets') || '[]').filter(p => p.token !== t);
+  l.unshift({ token: t, nom });
+  try { localStorage.setItem('mesProjets', JSON.stringify(l.slice(0, 5))); } catch {}
+}
 
 // Réduit une photo (max 1600 px, JPEG) avant l'envoi
 function toEmbedded(file){
@@ -166,7 +190,8 @@ async function charger(){
   try {
     const r = await fetch('/api/projets/' + token);
     if (!r.ok) throw new Error(r.status);
-    const { data, photos, verrouille } = await r.json();
+    const { data, photos, verrouille, rempli: dejaRempli } = await r.json();
+    rempli = dejaRempli; majBouton();
     for (const el of form.elements) {
       if (!el.name || el.type === 'file') continue;
       const v = data[el.name];
@@ -177,7 +202,8 @@ async function charger(){
     for (const p of photos) {
       addPhoto(document.querySelector('.photos[data-cat="' + p.categorie + '"]'), '/api/projets/' + token + '/photo/' + p.id, p.id);
     }
-    document.querySelector('.intro').textContent = 'Vous pouvez modifier votre projet puis enregistrer vos changements.';
+    if (rempli) document.querySelector('.intro').textContent = 'Vous pouvez modifier votre projet puis enregistrer vos changements. Ce lien reste valable : rouvrez-le quand vous voulez.';
+    memoriser(token, data.projet);
     if (verrouille) {
       form.querySelectorAll('input, textarea, button').forEach(el => el.disabled = true);
       document.querySelectorAll('.add').forEach(el => el.style.display = 'none');
@@ -211,9 +237,10 @@ form.addEventListener('submit', async e => {
     const rep = await r.json().catch(() => ({}));
     if (!r.ok) throw { serveur: rep.error };
     const lien = location.origin + '/projet/' + rep.token;
+    memoriser(rep.token, data.projet);
     document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Merci !</h1><p>'
-      + (token ? 'Vos modifications ont bien été enregistrées.' : 'Votre projet a bien été envoyé. Je reviens vers vous très vite.')
-      + '</p>' + lienHtml(lien) + '</div>';
+      + (rempli ? 'Vos modifications ont bien été enregistrées.' : 'Votre projet a bien été envoyé. Je reviens vers vous très vite.')
+      + '</p>' + (token ? '<p>Pour modifier votre projet plus tard, rouvrez simplement le lien que vous avez reçu.</p>' : lienHtml(lien)) + '</div>';
     window.scrollTo(0, 0);
   } catch (err) {
     btn.disabled = false; btn.textContent = btnTexte;
