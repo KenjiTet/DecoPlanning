@@ -1,0 +1,139 @@
+const express = require('express');
+const path = require('path');
+const { Pool } = require('pg');
+
+if (!process.env.DATABASE_URL) { console.error('DATABASE_URL manquant'); process.exit(1); }
+if (!process.env.ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD manquant'); process.exit(1); }
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: /localhost|127\.0\.0\.1|\.railway\.internal/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
+});
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS projets (
+      id SERIAL PRIMARY KEY,
+      cree_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+      data JSONB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS photos (
+      id SERIAL PRIMARY KEY,
+      projet_id INTEGER NOT NULL REFERENCES projets(id) ON DELETE CASCADE,
+      categorie TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      contenu BYTEA NOT NULL
+    );
+  `);
+}
+
+const app = express();
+app.use(express.json({ limit: '60mb' }));
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Public ----------
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'formulaire.html')));
+
+app.post('/api/projets', async (req, res) => {
+  const { data, photos } = req.body || {};
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Données manquantes' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('INSERT INTO projets (data) VALUES ($1) RETURNING id', [data]);
+    const id = rows[0].id;
+    for (const p of Array.isArray(photos) ? photos : []) {
+      const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(p.src || '');
+      if (!m) continue;
+      await client.query(
+        'INSERT INTO photos (projet_id, categorie, mime, contenu) VALUES ($1,$2,$3,$4)',
+        [id, p.categorie === 'inspi' ? 'inspi' : 'piece', m[1], Buffer.from(m[2], 'base64')]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true, id });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error(e);
+    res.status(500).json({ error: 'Erreur lors de l\'enregistrement' });
+  } finally {
+    client.release();
+  }
+});
+
+// ---------- Admin (mot de passe) ----------
+function auth(req, res, next) {
+  const [type, b64] = (req.headers.authorization || '').split(' ');
+  if (type === 'Basic' && b64) {
+    const pass = Buffer.from(b64, 'base64').toString().split(':').slice(1).join(':');
+    if (pass === process.env.ADMIN_PASSWORD) return next();
+  }
+  res.set('WWW-Authenticate', 'Basic realm="Admin"').status(401).send('Accès refusé');
+}
+
+const page = (title, body) => `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
+<style>
+body{margin:0;background:#f6f1ea;color:#2b2622;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+.wrap{max-width:800px;margin:0 auto;padding:24px 16px 48px}
+h1{font-family:Georgia,serif;font-weight:normal}
+a{color:#b5653f}
+.card{display:block;background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:14px 18px;margin-bottom:10px;text-decoration:none;color:inherit}
+.card small{color:#7a6f66}
+section{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:18px;margin-bottom:14px}
+dt{font-weight:600;font-size:14px;margin-top:10px} dd{margin:0;white-space:pre-wrap}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.photos img{width:100%;border-radius:8px}
+.copy{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:14px}
+</style></head><body><div class="wrap">${body}</div></body></html>`;
+
+app.get('/admin', auth, async (req, res) => {
+  const { rows } = await pool.query('SELECT id, cree_le, data FROM projets ORDER BY cree_le DESC');
+  const lien = `${req.protocol}://${req.get('host')}/`;
+  const list = rows.map(r => `<a class="card" href="/admin/projet/${r.id}">
+    <strong>${esc([r.data.prenom, r.data.nom].filter(Boolean).join(' ') || 'Sans nom')}</strong> — ${esc(r.data.piece || '')}<br>
+    <small>${new Date(r.cree_le).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' })}</small></a>`).join('');
+  res.send(page('Projets', `<h1>Projets reçus (${rows.length})</h1>
+    <div class="copy">Lien à envoyer : <a href="${esc(lien)}">${esc(lien)}</a></div>
+    ${list || '<p>Aucun projet pour le moment.</p>'}`));
+});
+
+const LABELS = [
+  ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
+  ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?']]],
+  ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['commentaires', 'Ce qui ne va pas / manque / fonctionne'],
+    ['personnes', 'Nombre de personnes'], ['animaux', 'Animaux'], ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
+  ['Budget', [['budget', 'Budget (CHF)']]],
+  ['Inspirations', [['lien', 'Lien']]],
+];
+
+app.get('/admin/projet/:id', auth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { rows } = await pool.query('SELECT * FROM projets WHERE id=$1', [id]);
+  if (!rows[0]) return res.status(404).send('Introuvable');
+  const d = rows[0].data;
+  const ph = (await pool.query('SELECT id, categorie FROM photos WHERE projet_id=$1 ORDER BY id', [id])).rows;
+  const gal = cat => {
+    const l = ph.filter(p => p.categorie === cat);
+    return l.length ? `<div class="photos">${l.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" loading="lazy"></a>`).join('')}</div>` : '<p><small>Aucune photo</small></p>';
+  };
+  const sections = LABELS.map(([titre, champs]) => `<section><h2>${titre}</h2><dl>${champs.map(([k, l]) => {
+    const v = Array.isArray(d[k]) ? d[k].join(', ') : d[k];
+    return `<dt>${l}</dt><dd>${esc(v) || '—'}</dd>`;
+  }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
+  res.send(page('Projet', `<p><a href="/admin">← Tous les projets</a></p>
+    <h1>${esc([d.prenom, d.nom].filter(Boolean).join(' ') || 'Sans nom')}</h1>
+    <p><small>Reçu le ${new Date(rows[0].cree_le).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' })}</small></p>${sections}`));
+});
+
+app.get('/admin/photo/:id', auth, async (req, res) => {
+  const { rows } = await pool.query('SELECT mime, contenu FROM photos WHERE id=$1', [parseInt(req.params.id, 10)]);
+  if (!rows[0]) return res.status(404).end();
+  res.type(rows[0].mime).set('Cache-Control', 'private, max-age=86400').send(rows[0].contenu);
+});
+
+const port = process.env.PORT || 3000;
+initDb()
+  .then(() => app.listen(port, () => console.log('Serveur sur le port ' + port)))
+  .catch(e => { console.error('Base de données inaccessible', e); process.exit(1); });

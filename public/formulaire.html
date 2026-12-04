@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Votre projet déco</title>
+<style>
+  body{margin:0;background:#f6f1ea;color:#2b2622;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+  .wrap{max-width:600px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-family:Georgia,serif;font-weight:normal;font-size:28px;margin:0 0 6px}
+  .intro{color:#7a6f66;margin:0 0 24px}
+  section{background:#fff;border:1px solid #e6ddd2;border-radius:14px;padding:20px;margin-bottom:16px}
+  h2{font-family:Georgia,serif;font-weight:normal;font-size:20px;margin:0 0 16px}
+  label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+  label.f:first-of-type{margin-top:0}
+  .opt{font-weight:normal;color:#7a6f66}
+  input[type=text],input[type=email],input[type=tel],input[type=number],textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #e6ddd2;border-radius:10px;background:#fff}
+  textarea{min-height:90px;resize:vertical}
+  .choices{display:flex;flex-wrap:wrap;gap:8px 18px}
+  .choices label{display:flex;align-items:center;gap:6px;font-size:15px}
+  .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px}
+  .photos figure{margin:0;position:relative}
+  .photos img{width:100%;border-radius:8px;display:block}
+  .photos button{position:absolute;top:4px;right:4px;border:0;border-radius:6px;padding:3px 8px;font:inherit;font-size:12px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+  .add{display:inline-block;padding:10px 14px;border:1px dashed #b5653f;border-radius:10px;color:#b5653f;cursor:pointer;font-weight:600;font-size:14px}
+  .add input{display:none}
+  .save{display:block;width:100%;padding:16px;font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;background:#b5653f;color:#fff;cursor:pointer;margin-top:8px}
+  .save:disabled{opacity:.6;cursor:wait}
+  .msg{text-align:center;margin-top:12px}
+  .err{color:#a33}
+  .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Votre projet déco</h1>
+  <p class="intro">Merci de prendre quelques minutes pour me présenter votre projet. Une fois rempli, cliquez sur « Envoyer » : je le recevrai directement.</p>
+
+  <form id="form">
+  <section>
+    <h2>1. Vos coordonnées</h2>
+    <label class="f">Prénom</label><input type="text" name="prenom" required>
+    <label class="f">Nom</label><input type="text" name="nom" required>
+    <label class="f">Adresse <span class="opt">(facultatif)</span></label><input type="text" name="adresse">
+    <label class="f">E-mail</label><input type="email" name="email">
+    <label class="f">Téléphone</label><input type="tel" name="tel">
+  </section>
+
+  <section>
+    <h2>2. Votre logement</h2>
+    <label class="f">Vous êtes</label>
+    <div class="choices">
+      <label><input type="radio" name="statut" value="Propriétaire"> Propriétaire</label>
+      <label><input type="radio" name="statut" value="Locataire"> Locataire</label>
+    </div>
+    <label class="f">Peut-on percer les murs ?</label>
+    <div class="choices">
+      <label><input type="radio" name="trous" value="Oui"> Oui</label>
+      <label><input type="radio" name="trous" value="Non"> Non</label>
+      <label><input type="radio" name="trous" value="Je ne sais pas"> Je ne sais pas</label>
+    </div>
+    <label class="f">Peut-on peindre ?</label>
+    <div class="choices">
+      <label><input type="radio" name="peinture" value="Oui"> Oui</label>
+      <label><input type="radio" name="peinture" value="Non"> Non</label>
+      <label><input type="radio" name="peinture" value="Je ne sais pas"> Je ne sais pas</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. La pièce à transformer</h2>
+    <label class="f">Quelle pièce ?</label><input type="text" name="piece" placeholder="Ex. salon, chambre, bureau…">
+    <label class="f">Photos de la pièce actuelle</label>
+    <label class="add">Ajouter des photos<input type="file" accept="image/*" multiple data-target="photosPiece"></label>
+    <div class="photos" id="photosPiece" data-cat="piece"></div>
+    <label class="f">Type de modification souhaitée</label>
+    <div class="choices">
+      <label><input type="checkbox" name="type" value="Fonctionnelle"> Fonctionnelle</label>
+      <label><input type="checkbox" name="type" value="Esthétique"> Esthétique</label>
+    </div>
+    <label class="f">Ce qui ne va pas, ce qui manque, ce qui fonctionne</label>
+    <textarea name="commentaires"></textarea>
+    <label class="f">Nombre de personnes qui utilisent la pièce</label><input type="number" name="personnes" min="1">
+    <label class="f">Animaux ?</label><input type="text" name="animaux" placeholder="Ex. non / un chat">
+    <label class="f">Meubles à garder</label><textarea name="garder"></textarea>
+    <label class="f">Meubles à ne pas garder</label><textarea name="pasGarder"></textarea>
+  </section>
+
+  <section>
+    <h2>4. Budget</h2>
+    <label class="f">Budget approximatif (CHF)</label><input type="text" name="budget">
+  </section>
+
+  <section>
+    <h2>5. Vos inspirations</h2>
+    <label class="f">Photos d'inspiration, moodboard</label>
+    <label class="add">Ajouter des images<input type="file" accept="image/*" multiple data-target="photosInspi"></label>
+    <div class="photos" id="photosInspi" data-cat="inspi"></div>
+    <label class="f">Lien Pinterest ou autre <span class="opt">(facultatif)</span></label><input type="text" name="lien">
+  </section>
+
+  <button class="save" id="save" type="submit">Envoyer mon projet</button>
+  <p class="msg" id="msg"></p>
+  </form>
+</div>
+
+<script>
+// Réduit une photo (max 1600 px, JPEG) avant l'envoi
+function toEmbedded(file){
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = img.width * s; c.height = img.height * s;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => resolve(null);
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+document.querySelectorAll('input[type=file]').forEach(input => {
+  input.addEventListener('change', async () => {
+    const box = document.getElementById(input.dataset.target);
+    for (const f of input.files) {
+      const src = await toEmbedded(f);
+      if (!src) continue;
+      const fig = document.createElement('figure');
+      const img = document.createElement('img'); img.src = src;
+      const del = document.createElement('button'); del.textContent = 'Retirer'; del.type = 'button';
+      del.onclick = () => fig.remove();
+      fig.append(img, del); box.append(fig);
+    }
+    input.value = '';
+  });
+});
+
+const form = document.getElementById('form');
+const msg = document.getElementById('msg');
+const btn = document.getElementById('save');
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(form);
+  const data = {};
+  for (const [k, v] of fd.entries()) {
+    if (v instanceof File) continue;
+    if (k === 'type') (data.type ||= []).push(v); else data[k] = v;
+  }
+  const photos = [...document.querySelectorAll('.photos img')].map(img => ({
+    categorie: img.closest('.photos').dataset.cat, src: img.src
+  }));
+
+  btn.disabled = true; btn.textContent = 'Envoi en cours…'; msg.textContent = ''; msg.className = 'msg';
+  try {
+    const r = await fetch('/api/projets', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data, photos})
+    });
+    if (!r.ok) throw new Error();
+    document.querySelector('.wrap').innerHTML =
+      '<div class="done"><h1>Merci !</h1><p>Votre projet a bien été envoyé. Je reviens vers vous très vite.</p></div>';
+    window.scrollTo(0, 0);
+  } catch {
+    btn.disabled = false; btn.textContent = 'Envoyer mon projet';
+    msg.className = 'msg err';
+    msg.textContent = "L'envoi n'a pas fonctionné. Vérifiez votre connexion et réessayez — vos réponses sont toujours là.";
+  }
+});
+</script>
+</body>
+</html>
