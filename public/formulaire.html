@@ -28,6 +28,8 @@
   .save:disabled{opacity:.6;cursor:wait}
   .msg{text-align:center;margin-top:12px}
   .err{color:#a33}
+  .done .save{text-decoration:none;box-sizing:border-box;margin:16px 0}
+  .btn2{font:inherit;font-size:14px;padding:8px 16px;border:1px solid #b5653f;border-radius:10px;background:#fff;color:#b5653f;cursor:pointer}
   .deja{background:#fff;border:1px solid #e6ddd2;border-radius:14px;padding:14px 18px;margin-bottom:16px}
   .deja a{color:#b5653f;font-weight:600}
   .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center;overflow-wrap:anywhere}
@@ -182,7 +184,7 @@ document.querySelectorAll('input[type=file]').forEach(input => {
 function lienHtml(lien){
   return '<p>Pour modifier votre projet plus tard, gardez ce lien :</p>'
     + '<p><a href="' + lien + '">' + lien + '</a></p>'
-    + '<button class="save" type="button" onclick="navigator.clipboard.writeText(\'' + lien + '\').then(() => this.textContent = \'Lien copié ✓\')">Copier le lien</button>';
+    + '<button class="btn2" type="button" onclick="navigator.clipboard.writeText(\'' + lien + '\').then(() => this.textContent = \'Lien copié ✓\')">Copier le lien</button>';
 }
 
 // Formulaire rouvert : on remet les réponses et les photos
@@ -239,8 +241,9 @@ form.addEventListener('submit', async e => {
     const lien = location.origin + '/projet/' + rep.token;
     memoriser(rep.token, data.projet);
     document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Merci !</h1><p>'
-      + (rempli ? 'Vos modifications ont bien été enregistrées.' : 'Votre projet a bien été envoyé. Je reviens vers vous très vite.')
-      + '</p>' + (token ? '<p>Pour modifier votre projet plus tard, rouvrez simplement le lien que vous avez reçu.</p>' : lienHtml(lien)) + '</div>';
+      + (rempli ? 'Vos modifications ont bien été enregistrées.' : 'Votre projet a bien été envoyé.')
+      + '</p><a class="save" href="/projet/' + rep.token + '">Voir ou modifier mon projet</a>'
+      + (token ? '<p>Pour y revenir plus tard, rouvrez simplement le lien que vous avez reçu.</p>' : lienHtml(lien)) + '</div>';
     window.scrollTo(0, 0);
   } catch (err) {
     btn.disabled = false; btn.textContent = btnTexte;
