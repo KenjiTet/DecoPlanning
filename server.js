@@ -1,31 +1,48 @@
 const express = require('express');
 const path = require('path');
-const { Pool } = require('pg');
+const fs = require('fs');
+const Database = require('better-sqlite3');
 
-if (!process.env.DATABASE_URL) { console.error('DATABASE_URL manquant'); process.exit(1); }
 if (!process.env.ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD manquant'); process.exit(1); }
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: /localhost|127\.0\.0\.1|\.railway\.internal/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
-});
-
-async function initDb() {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS projets (
-      id SERIAL PRIMARY KEY,
-      cree_le TIMESTAMPTZ NOT NULL DEFAULT now(),
-      data JSONB NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS photos (
-      id SERIAL PRIMARY KEY,
-      projet_id INTEGER NOT NULL REFERENCES projets(id) ON DELETE CASCADE,
-      categorie TEXT NOT NULL,
-      mime TEXT NOT NULL,
-      contenu BYTEA NOT NULL
-    );
-  `);
+// Dossier des données : le volume Railway (variable fournie automatiquement par Railway)
+const dataDir = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || path.join(__dirname, 'data');
+if (process.env.RAILWAY_ENVIRONMENT && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+  console.error('Aucun volume Railway attaché : les formulaires seraient perdus. Ajoutez un volume au service.');
+  process.exit(1);
 }
+fs.mkdirSync(dataDir, { recursive: true });
+const db = new Database(path.join(dataDir, 'deco.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('synchronous = FULL');
+db.pragma('foreign_keys = ON');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS projets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cree_le TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    data TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    projet_id INTEGER NOT NULL REFERENCES projets(id) ON DELETE CASCADE,
+    categorie TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    contenu BLOB NOT NULL
+  );
+`);
+console.log('Base de données : ' + path.join(dataDir, 'deco.db'));
+
+const insertProjet = db.prepare('INSERT INTO projets (data) VALUES (?)');
+const insertPhoto = db.prepare('INSERT INTO photos (projet_id, categorie, mime, contenu) VALUES (?,?,?,?)');
+const enregistrer = db.transaction((data, photos) => {
+  const id = insertProjet.run(JSON.stringify(data)).lastInsertRowid;
+  for (const p of photos) {
+    const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(p.src || '');
+    if (!m) continue;
+    insertPhoto.run(id, p.categorie === 'inspi' ? 'inspi' : 'piece', m[1], Buffer.from(m[2], 'base64'));
+  }
+  return Number(id);
+});
 
 const app = express();
 app.use(express.json({ limit: '60mb' }));
@@ -35,30 +52,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ---------- Public ----------
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'formulaire.html')));
 
-app.post('/api/projets', async (req, res) => {
+app.post('/api/projets', (req, res) => {
   const { data, photos } = req.body || {};
   if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Données manquantes' });
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const { rows } = await client.query('INSERT INTO projets (data) VALUES ($1) RETURNING id', [data]);
-    const id = rows[0].id;
-    for (const p of Array.isArray(photos) ? photos : []) {
-      const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(p.src || '');
-      if (!m) continue;
-      await client.query(
-        'INSERT INTO photos (projet_id, categorie, mime, contenu) VALUES ($1,$2,$3,$4)',
-        [id, p.categorie === 'inspi' ? 'inspi' : 'piece', m[1], Buffer.from(m[2], 'base64')]
-      );
-    }
-    await client.query('COMMIT');
+    const id = enregistrer(data, Array.isArray(photos) ? photos : []);
     res.json({ ok: true, id });
   } catch (e) {
-    await client.query('ROLLBACK');
     console.error(e);
-    res.status(500).json({ error: 'Erreur lors de l\'enregistrement' });
-  } finally {
-    client.release();
+    res.status(500).json({ error: "Erreur lors de l'enregistrement" });
   }
 });
 
@@ -88,8 +90,8 @@ dt{font-weight:600;font-size:14px;margin-top:10px} dd{margin:0;white-space:pre-w
 .copy{background:#fff;border:1px solid #e6ddd2;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:14px}
 </style></head><body><div class="wrap">${body}</div></body></html>`;
 
-app.get('/admin', auth, async (req, res) => {
-  const { rows } = await pool.query('SELECT id, cree_le, data FROM projets ORDER BY cree_le DESC');
+app.get('/admin', auth, (req, res) => {
+  const rows = db.prepare('SELECT id, cree_le, data FROM projets ORDER BY id DESC').all().map(r => ({ ...r, data: JSON.parse(r.data) }));
   const lien = `${req.protocol}://${req.get('host')}/`;
   const list = rows.map(r => `<a class="card" href="/admin/projet/${r.id}">
     <strong>${esc([r.data.prenom, r.data.nom].filter(Boolean).join(' ') || 'Sans nom')}</strong> — ${esc(r.data.piece || '')}<br>
@@ -108,12 +110,12 @@ const LABELS = [
   ['Inspirations', [['lien', 'Lien']]],
 ];
 
-app.get('/admin/projet/:id', auth, async (req, res) => {
+app.get('/admin/projet/:id', auth, (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const { rows } = await pool.query('SELECT * FROM projets WHERE id=$1', [id]);
+  const rows = [db.prepare('SELECT * FROM projets WHERE id=?').get(id)];
   if (!rows[0]) return res.status(404).send('Introuvable');
-  const d = rows[0].data;
-  const ph = (await pool.query('SELECT id, categorie FROM photos WHERE projet_id=$1 ORDER BY id', [id])).rows;
+  const d = JSON.parse(rows[0].data);
+  const ph = db.prepare('SELECT id, categorie FROM photos WHERE projet_id=? ORDER BY id').all(id);
   const gal = cat => {
     const l = ph.filter(p => p.categorie === cat);
     return l.length ? `<div class="photos">${l.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" loading="lazy"></a>`).join('')}</div>` : '<p><small>Aucune photo</small></p>';
@@ -127,13 +129,11 @@ app.get('/admin/projet/:id', auth, async (req, res) => {
     <p><small>Reçu le ${new Date(rows[0].cree_le).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' })}</small></p>${sections}`));
 });
 
-app.get('/admin/photo/:id', auth, async (req, res) => {
-  const { rows } = await pool.query('SELECT mime, contenu FROM photos WHERE id=$1', [parseInt(req.params.id, 10)]);
+app.get('/admin/photo/:id', auth, (req, res) => {
+  const rows = [db.prepare('SELECT mime, contenu FROM photos WHERE id=?').get(parseInt(req.params.id, 10))];
   if (!rows[0]) return res.status(404).end();
   res.type(rows[0].mime).set('Cache-Control', 'private, max-age=86400').send(rows[0].contenu);
 });
 
 const port = process.env.PORT || 3000;
-initDb()
-  .then(() => app.listen(port, () => console.log('Serveur sur le port ' + port)))
-  .catch(e => { console.error('Base de données inaccessible', e); process.exit(1); });
+app.listen(port, () => console.log('Serveur sur le port ' + port));

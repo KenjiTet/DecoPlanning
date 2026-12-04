@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "express": "^4.21.0",
-    "pg": "^8.13.0"
+    "better-sqlite3": "^12.4.1"
   }
 }
