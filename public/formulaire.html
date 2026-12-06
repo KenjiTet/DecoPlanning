@@ -124,7 +124,9 @@
       <label><input type="checkbox" name="style" value="Tropical"> Tropical</label>
       <label><input type="checkbox" name="style" value="Éclectique"> Éclectique</label>
       <label><input type="checkbox" name="style" value="Je ne sais pas encore"> Je ne sais pas encore</label>
+      <label><input type="checkbox" name="style" value="Autre" id="styleAutreCase"> Autre</label>
     </div>
+    <input type="text" name="styleAutre" id="styleAutre" placeholder="Décrivez le style qui vous plaît" style="display:none;margin-top:8px">
     <label class="f">Photos d'inspiration, moodboard</label>
     <label class="add">Ajouter des images<input type="file" accept="image/*" multiple data-target="photosInspi"></label>
     <div class="photos" id="photosInspi" data-cat="inspi"></div>
@@ -239,7 +241,12 @@ async function charger(){
     document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Projet introuvable</h1><p>Ce lien ne correspond à aucun projet. Vérifiez le lien reçu.</p></div>';
   }
 }
-if (token) charger();
+// Champ « Autre » du style : visible seulement si la case est cochée
+const autreCase = document.getElementById('styleAutreCase'), autreTexte = document.getElementById('styleAutre');
+const majAutre = () => { autreTexte.style.display = autreCase.checked ? 'block' : 'none'; if (!autreCase.checked) autreTexte.value = ''; };
+autreCase.addEventListener('change', () => { majAutre(); if (autreCase.checked) autreTexte.focus(); });
+
+if (token) charger().then(majAutre);
 
 form.addEventListener('submit', async e => {
   e.preventDefault();
