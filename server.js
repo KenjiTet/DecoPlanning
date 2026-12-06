@@ -201,9 +201,9 @@ app.post('/admin/projet/:id/supprimer', auth, (req, res) => {
 const LABELS = [
   ['Projet', [['projet', 'Nom du projet']]],
   ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
-  ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?']]],
+  ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?'], ['personnes', 'Personnes dans le logement'], ['animaux', 'Animaux']]],
   ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['commentaires', 'Ce qui ne va pas / manque / fonctionne'],
-    ['personnes', 'Nombre de personnes'], ['animaux', 'Animaux'], ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
+    ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
   ['Budget', [['budget', 'Budget (CHF)']]],
   ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Style décrit par le client'], ['lien', 'Lien']]],
 ];
