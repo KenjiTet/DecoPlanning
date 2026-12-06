@@ -259,6 +259,14 @@ async function charger(){
     document.querySelector('.wrap').innerHTML = '<div class="done"><h1>Projet introuvable</h1><p>Ce lien ne correspond à aucun projet. Vérifiez le lien reçu.</p></div>';
   }
 }
+// Un choix unique (rond) peut être décoché en cliquant à nouveau dessus
+document.querySelectorAll('input[type=radio]').forEach(r => {
+  const avant = () => { r.dataset.etait = r.checked ? '1' : ''; };
+  r.addEventListener('pointerdown', avant);
+  r.closest('label')?.addEventListener('pointerdown', avant);
+  r.addEventListener('click', () => { if (r.dataset.etait) { r.checked = false; r.dataset.etait = ''; } });
+});
+
 if (token) charger();
 
 form.addEventListener('submit', async e => {
