@@ -205,7 +205,7 @@ const LABELS = [
   ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['commentaires', 'Ce qui ne va pas / manque / fonctionne'],
     ['personnes', 'Nombre de personnes'], ['animaux', 'Animaux'], ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
   ['Budget', [['budget', 'Budget (CHF)']]],
-  ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Autre style (précisé)'], ['lien', 'Lien']]],
+  ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Style décrit par le client'], ['lien', 'Lien']]],
 ];
 
 app.get('/admin/projet/:id', auth, (req, res) => {
