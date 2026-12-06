@@ -162,7 +162,7 @@ app.get('/admin', auth, (req, res) => {
   const lien = `${req.protocol}://${req.get('host')}/`;
   const list = rows.map(r => `<div class="card"><a class="lien" href="/admin/projet/${r.id}">
     <strong>${esc(titreProjet(r.data))}</strong><br>
-    <small>${r.rempli ? esc(client(r.data)) + (r.data.piece ? ' — ' + esc(r.data.piece) : '') : '⏳ En attente du client'} · ${date(r.cree_le)}${r.modifie_le ? ' · modifié le ' + date(r.modifie_le) : ''}${r.verrouille ? ' · 🔒 verrouillé' : ''}</small></a>
+    <small>${r.rempli ? esc(client(r.data)) + (pieces(r.data) ? ' — ' + esc(pieces(r.data)) : '') : '⏳ En attente du client'} · ${date(r.cree_le)}${r.modifie_le ? ' · modifié le ' + date(r.modifie_le) : ''}${r.verrouille ? ' · 🔒 verrouillé' : ''}</small></a>
     ${boutonSupprimer(r.id, r.data)}</div>`).join('');
   res.send(page('Projets', `<h1>Projets (${rows.length})</h1>
     <form class="copy nouveau" method="post" action="/admin/projets/nouveau">
@@ -174,6 +174,7 @@ app.get('/admin', auth, (req, res) => {
 });
 
 const client = d => [d.prenom, d.nom].filter(Boolean).join(' ') || 'Sans nom';
+const pieces = d => [...(d.pieces || []), d.piece].filter(Boolean).join(', ');
 const titreProjet = d => d.projet || client(d);
 const date = s => new Date(s).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich' });
 const boutonSupprimer = (id, d) => `<form method="post" action="/admin/projet/${id}/supprimer"
@@ -202,7 +203,7 @@ const LABELS = [
   ['Projet', [['projet', 'Nom du projet']]],
   ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
   ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?'], ['personnes', 'Personnes dans le logement'], ['animaux', 'Animaux']]],
-  ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['ok', 'Ce qui va bien'], ['nonOk', 'Ce qui ne va pas'], ['commentaires', 'Commentaires (ancien formulaire)', true],
+  ['La pièce', [['pieces', 'Pièce(s)'], ['piece', 'Autre pièce / précisions'], ['type', 'Type de modification'], ['ok', 'Ce qui va bien'], ['nonOk', 'Ce qui ne va pas'], ['commentaires', 'Commentaires (ancien formulaire)', true],
     ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
   ['Budget', [['budgetTranche', 'Tranche'], ['budget', 'Budget indiqué']]],
   ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Style décrit par le client'], ['lien', 'Lien']]],

@@ -84,11 +84,23 @@
 
   <section>
     <h2>3. La pièce à transformer</h2>
-    <label class="f">Quelle pièce ?</label><input type="text" name="piece" placeholder="Ex. salon, chambre, bureau…">
+    <label class="f">Quelle(s) pièce(s) souhaitez-vous transformer ? <span class="opt">(plusieurs choix possibles)</span></label>
+    <div class="choices">
+      <label><input type="checkbox" name="pieces" value="Salon"> Salon</label>
+      <label><input type="checkbox" name="pieces" value="Salle à manger"> Salle à manger</label>
+      <label><input type="checkbox" name="pieces" value="Cuisine"> Cuisine</label>
+      <label><input type="checkbox" name="pieces" value="Chambre"> Chambre</label>
+      <label><input type="checkbox" name="pieces" value="Chambre d'enfant"> Chambre d'enfant</label>
+      <label><input type="checkbox" name="pieces" value="Bureau"> Bureau</label>
+      <label><input type="checkbox" name="pieces" value="Salle de bain"> Salle de bain</label>
+      <label><input type="checkbox" name="pieces" value="Entrée / couloir"> Entrée / couloir</label>
+      <label><input type="checkbox" name="pieces" value="Extérieur (balcon, terrasse)"> Extérieur (balcon, terrasse)</label>
+    </div>
+    <label class="f">Autre pièce ou précisions <span class="opt">(facultatif)</span></label><input type="text" name="piece" placeholder="Ex. salon ouvert sur la cuisine, 20 m², sous les toits…">
     <label class="f">Photos de la pièce actuelle</label>
     <label class="add">Ajouter des photos<input type="file" accept="image/*" multiple data-target="photosPiece"></label>
     <div class="photos" id="photosPiece" data-cat="piece"></div>
-    <label class="f">Plan de la pièce <span class="opt">(photo, croquis, même à main levée)</span></label>
+    <label class="f">Plan de la pièce <span class="opt">(photo ou croquis)</span></label>
     <label class="add">Ajouter un plan<input type="file" accept="image/*" multiple data-target="photosPlan"></label>
     <div class="photos" id="photosPlan" data-cat="plan"></div>
     <label class="f">Type de modification souhaitée <span class="opt">(vous pouvez cocher les deux)</span></label>
