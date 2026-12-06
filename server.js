@@ -202,9 +202,9 @@ const LABELS = [
   ['Projet', [['projet', 'Nom du projet']]],
   ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
   ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?'], ['personnes', 'Personnes dans le logement'], ['animaux', 'Animaux']]],
-  ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['commentaires', 'Ce qui ne va pas / manque / fonctionne'],
+  ['La pièce', [['piece', 'Pièce'], ['type', 'Type de modification'], ['ok', 'Ce qui va bien'], ['nonOk', 'Ce qui ne va pas'], ['commentaires', 'Commentaires (ancien formulaire)', true],
     ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
-  ['Budget', [['budget', 'Budget (CHF)']]],
+  ['Budget', [['budgetTranche', 'Tranche'], ['budget', 'Budget indiqué']]],
   ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Style décrit par le client'], ['lien', 'Lien']]],
 ];
 
@@ -218,8 +218,9 @@ app.get('/admin/projet/:id', auth, (req, res) => {
     const l = ph.filter(p => p.categorie === cat);
     return l.length ? `<div class="photos">${l.map(p => `<img src="/admin/photo/${p.id}" loading="lazy">`).join('')}</div>` : '<p><small>Aucune photo</small></p>';
   };
-  const sections = LABELS.map(([titre, champs]) => `<section><h2>${titre}</h2><dl>${champs.map(([k, l]) => {
+  const sections = LABELS.map(([titre, champs]) => `<section><h2>${titre}</h2><dl>${champs.map(([k, l, siRempli]) => {
     const v = Array.isArray(d[k]) ? d[k].join(', ') : d[k];
+    if (siRempli && !v) return '';
     return `<dt>${l}</dt><dd>${esc(v) || '—'}</dd>`;
   }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') + '<h3>Plan de la pièce</h3>' + gal('plan') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
   const lienClient = req.protocol + '://' + req.get('host') + '/projet/' + rows[0].token;

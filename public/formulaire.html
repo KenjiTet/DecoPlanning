@@ -30,6 +30,9 @@
   .err{color:#a33}
   .done .save{text-decoration:none;box-sizing:border-box;margin:16px 0}
   .btn2{font:inherit;font-size:14px;padding:8px 16px;border:1px solid #b5653f;border-radius:10px;background:#fff;color:#b5653f;cursor:pointer}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  @media (max-width:520px){.duo{grid-template-columns:1fr}}
+  h3{font-size:15px;margin:22px 0 0;color:#b5653f}
   .deja{background:#fff;border:1px solid #e6ddd2;border-radius:14px;padding:14px 18px;margin-bottom:16px}
   .deja a{color:#b5653f;font-weight:600}
   .done{background:#e9efe4;border-radius:14px;padding:24px;text-align:center;overflow-wrap:anywhere}
@@ -91,15 +94,27 @@
       <label><input type="checkbox" name="type" value="Fonctionnelle"> Fonctionnelle</label>
       <label><input type="checkbox" name="type" value="Esthétique"> Esthétique</label>
     </div>
-    <label class="f">Ce qui ne va pas, ce qui manque, ce qui fonctionne</label>
-    <textarea name="commentaires"></textarea>
-    <label class="f">Meubles à garder</label><textarea name="garder"></textarea>
-    <label class="f">Meubles à ne pas garder</label><textarea name="pasGarder"></textarea>
+    <h3>Aujourd'hui dans la pièce</h3>
+    <div class="duo">
+      <div><label class="f">Ce qui va bien</label><textarea name="ok" placeholder="Ce que vous aimez, ce qui fonctionne"></textarea></div>
+      <div><label class="f">Ce qui ne va pas</label><textarea name="nonOk" placeholder="Ce qui vous gêne, ce qui manque"></textarea></div>
+    </div>
+    <h3>Vos meubles</h3>
+    <div class="duo">
+      <div><label class="f">À garder</label><textarea name="garder"></textarea></div>
+      <div><label class="f">À ne pas garder</label><textarea name="pasGarder"></textarea></div>
+    </div>
   </section>
 
   <section>
     <h2>4. Budget</h2>
-    <label class="f">Budget approximatif (CHF)</label><input type="text" name="budget">
+    <label class="f">Budget approximatif</label>
+    <div class="choices">
+      <label><input type="radio" name="budgetTranche" value="Moins de 100 CHF"> Moins de 100 CHF</label>
+      <label><input type="radio" name="budgetTranche" value="100 à 300 CHF"> 100 à 300 CHF</label>
+      <label><input type="radio" name="budgetTranche" value="Plus de 300 CHF"> Plus de 300 CHF</label>
+    </div>
+    <label class="f">Ou indiquez votre budget <span class="opt">(facultatif)</span></label><input type="text" name="budget" placeholder="Ex. 1500 CHF">
   </section>
 
   <section>
