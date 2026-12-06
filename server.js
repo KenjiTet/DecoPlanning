@@ -50,7 +50,7 @@ function ajouterPhotos(id, photos) {
   for (const p of photos) {
     const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(p.src || '');
     if (!m) continue;
-    insertPhoto.run(id, p.categorie === 'inspi' ? 'inspi' : 'piece', m[1], Buffer.from(m[2], 'base64'));
+    insertPhoto.run(id, ['inspi', 'plan'].includes(p.categorie) ? p.categorie : 'piece', m[1], Buffer.from(m[2], 'base64'));
   }
 }
 const enregistrer = db.transaction((data, photos) => {
@@ -221,7 +221,7 @@ app.get('/admin/projet/:id', auth, (req, res) => {
   const sections = LABELS.map(([titre, champs]) => `<section><h2>${titre}</h2><dl>${champs.map(([k, l]) => {
     const v = Array.isArray(d[k]) ? d[k].join(', ') : d[k];
     return `<dt>${l}</dt><dd>${esc(v) || '—'}</dd>`;
-  }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
+  }).join('')}</dl>${titre === 'La pièce' ? '<h3>Photos de la pièce</h3>' + gal('piece') + '<h3>Plan de la pièce</h3>' + gal('plan') : ''}${titre === 'Inspirations' ? '<h3>Images</h3>' + gal('inspi') : ''}</section>`).join('');
   const lienClient = req.protocol + '://' + req.get('host') + '/projet/' + rows[0].token;
   res.send(page('Projet', `<p><a href="/admin">← Tous les projets</a></p>
     <h1>${esc(titreProjet(d))}</h1>
