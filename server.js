@@ -203,7 +203,7 @@ const LABELS = [
   ['Projet', [['projet', 'Nom du projet']]],
   ['Coordonnées', [['prenom', 'Prénom'], ['nom', 'Nom'], ['adresse', 'Adresse'], ['email', 'E-mail'], ['tel', 'Téléphone']]],
   ['Logement', [['statut', 'Statut'], ['trous', 'Peut-on percer ?'], ['peinture', 'Peut-on peindre ?'], ['personnes', 'Personnes dans le logement'], ['animaux', 'Animaux']]],
-  ['La pièce', [['pieces', 'Pièce(s)'], ['piece', 'Autre pièce / précisions'], ['type', 'Type de modification'], ['ok', 'Ce qui va bien'], ['nonOk', 'Ce qui ne va pas'], ['commentaires', 'Commentaires (ancien formulaire)', true],
+  ['La pièce', [['piece', 'Pièce(s) à transformer'], ['pieces', 'Pièces cochées', true], ['type', 'Type de modification'], ['ok', 'Ce qui va bien'], ['nonOk', 'Ce qui ne va pas'], ['commentaires', 'Commentaires (ancien formulaire)', true],
     ['garder', 'Meubles à garder'], ['pasGarder', 'Meubles à ne pas garder']]],
   ['Budget', [['budgetTranche', 'Tranche'], ['budget', 'Budget indiqué']]],
   ['Inspirations', [['style', "Style d'intérieur"], ['styleAutre', 'Style décrit par le client'], ['lien', 'Lien']]],
