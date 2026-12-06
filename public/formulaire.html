@@ -9,6 +9,8 @@
   .wrap{max-width:600px;margin:0 auto;padding:24px 16px 48px}
   h1{font-family:Georgia,serif;font-weight:normal;font-size:28px;margin:0 0 6px}
   .intro{color:#7a6f66;margin:0 0 24px}
+  .intro:empty{display:none}
+  h1{margin-bottom:24px}
   section{background:#fff;border:1px solid #e6ddd2;border-radius:14px;padding:20px;margin-bottom:16px}
   h2{font-family:Georgia,serif;font-weight:normal;font-size:20px;margin:0 0 16px}
   label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
@@ -41,7 +43,7 @@
 <body>
 <div class="wrap">
   <h1>Votre projet déco</h1>
-  <p class="intro">Merci de prendre quelques minutes pour me présenter votre projet. Une fois rempli, cliquez sur « Envoyer » : je le recevrai directement.</p>
+  <p class="intro"></p>
 
   <form id="form">
   <section>
@@ -248,7 +250,6 @@ async function charger(){
     for (const p of photos) {
       addPhoto(document.querySelector('.photos[data-cat="' + p.categorie + '"]'), '/api/projets/' + token + '/photo/' + p.id, p.id);
     }
-    if (rempli) document.querySelector('.intro').textContent = 'Vous pouvez modifier votre projet puis enregistrer vos changements. Ce lien reste valable : rouvrez-le quand vous voulez.';
     memoriser(token, data.projet);
     if (verrouille) {
       form.querySelectorAll('input, textarea, button').forEach(el => el.disabled = true);
