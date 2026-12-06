@@ -101,6 +101,30 @@
 
   <section>
     <h2>5. Vos inspirations</h2>
+    <label class="f">Style d'intérieur qui vous plaît <span class="opt">(plusieurs choix possibles)</span></label>
+    <div class="choices">
+      <label><input type="checkbox" name="style" value="Cosy"> Cosy</label>
+      <label><input type="checkbox" name="style" value="Minimaliste"> Minimaliste</label>
+      <label><input type="checkbox" name="style" value="Maximaliste"> Maximaliste</label>
+      <label><input type="checkbox" name="style" value="Scandinave"> Scandinave</label>
+      <label><input type="checkbox" name="style" value="Japandi"> Japandi</label>
+      <label><input type="checkbox" name="style" value="Wabi-sabi"> Wabi-sabi</label>
+      <label><input type="checkbox" name="style" value="Bohème"> Bohème</label>
+      <label><input type="checkbox" name="style" value="Industriel"> Industriel</label>
+      <label><input type="checkbox" name="style" value="Moderne"> Moderne</label>
+      <label><input type="checkbox" name="style" value="Contemporain"> Contemporain</label>
+      <label><input type="checkbox" name="style" value="Classique"> Classique</label>
+      <label><input type="checkbox" name="style" value="Haussmannien"> Haussmannien</label>
+      <label><input type="checkbox" name="style" value="Art déco"> Art déco</label>
+      <label><input type="checkbox" name="style" value="Mid-century"> Mid-century</label>
+      <label><input type="checkbox" name="style" value="Vintage"> Vintage</label>
+      <label><input type="checkbox" name="style" value="Rustique / campagne"> Rustique / campagne</label>
+      <label><input type="checkbox" name="style" value="Chalet"> Chalet</label>
+      <label><input type="checkbox" name="style" value="Méditerranéen"> Méditerranéen</label>
+      <label><input type="checkbox" name="style" value="Tropical"> Tropical</label>
+      <label><input type="checkbox" name="style" value="Éclectique"> Éclectique</label>
+      <label><input type="checkbox" name="style" value="Je ne sais pas encore"> Je ne sais pas encore</label>
+    </div>
     <label class="f">Photos d'inspiration, moodboard</label>
     <label class="add">Ajouter des images<input type="file" accept="image/*" multiple data-target="photosInspi"></label>
     <div class="photos" id="photosInspi" data-cat="inspi"></div>
@@ -223,7 +247,7 @@ form.addEventListener('submit', async e => {
   const data = {};
   for (const [k, v] of fd.entries()) {
     if (v instanceof File) continue;
-    if (k === 'type') (data.type ||= []).push(v); else data[k] = v;
+    if (form.elements[k] && form.querySelector('[type=checkbox][name="' + k + '"]')) (data[k] ||= []).push(v); else data[k] = v;
   }
   const photos = [...document.querySelectorAll('.photos img')].map(img => {
     const categorie = img.closest('.photos').dataset.cat;
